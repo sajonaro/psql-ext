@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lessons:
+    name: build and test all lessons
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Exactly what a reader runs locally. No special-casing for CI: if this
+      # passes here it passes on their machine, because it is the same image.
+      - name: make test
+        run: make test
+
+  diagrams:
+    name: diagrams match their sources
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The repo deliberately has no `make diagrams` target -- the render
+      # machinery was stripped to keep the Makefile to six obvious targets.
+      # That left one hole: editing a .d2 without re-rendering its .svg would
+      # go unnoticed, because the committed SVG is what every document shows.
+      # This job is that missing check, moved off the developer's Makefile and
+      # into CI where it costs nothing to read.
+      - name: re-render every .d2 and diff against what is committed
+        run: |
+          set -euo pipefail
+          stale=""
+          for f in $(find . -name '*.d2' -not -path './.git/*' | sort); do
+            svg="${f%.d2}.svg"
+            if [ ! -f "$svg" ]; then
+              echo "MISSING: $svg (source $f is committed without a render)"
+              stale=1
+              continue
+            fi
+            docker run --rm -u root -v "$PWD":/work -w /work \
+              --entrypoint sh terrastruct/d2:latest \
+              -c "d2 --layout=elk --theme=200 --pad=20 '/work/$f' '/work/$svg.ci'" \
+              >/dev/null 2>&1
+            if ! cmp -s "$svg" "$svg.ci"; then
+              echo "STALE: $f was edited without re-rendering $svg"
+              stale=1
+            fi
+            rm -f "$svg.ci"
+          done
+          if [ -n "$stale" ]; then
+            echo
+            echo "Re-render with:"
+            echo "  docker run --rm -u root -v \"\$PWD\":/work -w /work --entrypoint sh terrastruct/d2:latest \\"
+            echo "    -c 'for f in \$(find /work -name \"*.d2\"); do d2 --layout=elk --theme=200 --pad=20 \"\$f\" \"\${f%.d2}.svg\"; done'"
+            exit 1
+          fi
+          echo "all diagrams match their sources"
+
+  links:
+    name: relative links resolve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A course whose README points at a file that does not exist is worse
+      # than one with no README. Cheap to check, embarrassing to miss.
+      - name: check every relative markdown link and image
+        run: |
+          set -euo pipefail
+          broken=0
+          while IFS= read -r md; do
+            grep -oE '\]\(([^)#][^)]*)\)' "$md" 2>/dev/null \
+              | sed 's/](//; s/)$//' \
+              | while IFS= read -r link; do
+                  case "$link" in http*|mailto:*) continue ;; esac
+                  target="$(dirname "$md")/$link"
+                  [ -e "$target" ] || echo "BROKEN: $md -> $link"
+                done
+          done < <(find . -name '*.md' -not -path './.git/*') | tee /tmp/broken.txt
+          if [ -s /tmp/broken.txt ]; then exit 1; fi
+          echo "all relative links resolve"

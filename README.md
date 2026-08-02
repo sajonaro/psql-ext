@@ -1,5 +1,9 @@
 # PostgreSQL Extensions, in Six Steps
 
+[![CI](https://github.com/sajonaro/psql-ext/actions/workflows/ci.yml/badge.svg)](https://github.com/sajonaro/psql-ext/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PostgreSQL 17](https://img.shields.io/badge/postgresql-17-336791.svg)](https://www.postgresql.org/)
+
 Six small PostgreSQL extensions written in C, each one teaching exactly one
 mechanism, each one solving a problem you would actually hit in a data pipeline:
 normalising join keys, exploding delimited ingest lines, profiling an unfamiliar

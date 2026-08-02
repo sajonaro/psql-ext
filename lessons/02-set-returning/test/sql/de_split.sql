@@ -58,4 +58,10 @@ SELECT r.id, s.idx, s.val
 FROM raw r, LATERAL de_split_line(r.line, '|') s
 ORDER BY r.id, s.idx;
 
+-- An SRF without a ROWS clause gets pg_proc.prorows = 1000. In a LATERAL join
+-- that estimate multiplies by the outer row count and wrecks the plan, so the
+-- declared estimate is worth pinning.
+SELECT prorows = 10 AS ok FROM pg_proc WHERE proname = 'de_split_line';
+SELECT prorows = 10 AS ok FROM pg_proc WHERE proname = 'de_split_line_mat';
+
 DROP EXTENSION de_split;

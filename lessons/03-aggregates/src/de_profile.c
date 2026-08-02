@@ -113,7 +113,20 @@ de_profile_trans(PG_FUNCTION_ARGS)
     ProfileState *st;
     MemoryContext aggcontext;
 
-    (void) AggCheckCallContext(fcinfo, &aggcontext);
+    /*
+     * Check the return value, do not discard it. AggCheckCallContext only
+     * assigns *aggcontext when it succeeds -- on failure the variable is left
+     * uninitialized, and we pass it to profile_add_sample below. Ignoring the
+     * result therefore turns "called from the wrong context" into a jump
+     * through a garbage pointer instead of a clean error. SQL cannot reach
+     * these functions today (you cannot produce a value of type `internal`),
+     * so this is unreachable -- but core checks it everywhere, and unreachable
+     * today is not the same as unreachable after the next edit.
+     */
+    if (!AggCheckCallContext(fcinfo, &aggcontext))
+        ereport(ERROR,
+                (errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+                 errmsg("de_profile_trans called in non-aggregate context")));
 
     /*
      * On the very first row the state argument is NULL, because the aggregate
@@ -247,7 +260,12 @@ de_profile_combine(PG_FUNCTION_ARGS)
     MemoryContext aggcontext;
     int           i;
 
-    (void) AggCheckCallContext(fcinfo, &aggcontext);
+    /* Same reasoning as de_profile_trans: aggcontext is used below, so a
+     * failed check must not fall through with it uninitialized. */
+    if (!AggCheckCallContext(fcinfo, &aggcontext))
+        ereport(ERROR,
+                (errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+                 errmsg("de_profile_combine called in non-aggregate context")));
 
     /*
      * COMBINEFUNC merges two partial states into one. It is what partial

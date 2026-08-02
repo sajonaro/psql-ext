@@ -134,4 +134,19 @@ ORDER BY r.id, s.idx;
   2 |   1 | r
 (3 rows)
 
+-- An SRF without a ROWS clause gets pg_proc.prorows = 1000. In a LATERAL join
+-- that estimate multiplies by the outer row count and wrecks the plan, so the
+-- declared estimate is worth pinning.
+SELECT prorows = 10 AS ok FROM pg_proc WHERE proname = 'de_split_line';
+ ok 
+----
+ t
+(1 row)
+
+SELECT prorows = 10 AS ok FROM pg_proc WHERE proname = 'de_split_line_mat';
+ ok 
+----
+ t
+(1 row)
+
 DROP EXTENSION de_split;
