@@ -1,0 +1,47 @@
+title: HyperLogLog, and how state crosses a process boundary {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+est: "Estimating from one value" {
+  v: "user_id = 8814" {shape: oval}
+  h: "type's hash function\n(same one hash joins use)"
+  bits: "32-bit hash\n[ 12 bits ][ 20 bits ]\n  index      remainder"
+  idx: "index -> register 3271"
+  rho: "rho = leading zeros + 1"
+  reg: "registers[3271] = max(old, rho)" {shape: cylinder}
+  fin: "FINALFUNC:\nharmonic mean over 4096 registers\n+ linear counting when sparse\n-> bigint"
+
+  v -> h -> bits
+  bits -> idx
+  bits -> rho
+  idx -> reg
+  rho -> reg
+  reg -> fin
+}
+
+par: "Parallel aggregation" {
+  w1: "worker 1 (own process)\n4 KB state" {
+    style.fill: "#1b2a4a"
+  }
+  w2: "worker 2 (own process)\n4 KB state" {
+    style.fill: "#1b2a4a"
+  }
+  ser: "SERIALFUNC\nstate -> bytea"
+  q: "shared memory queue" {shape: queue}
+  des: "DESERIALFUNC\nbytea -> state"
+  comb: "COMBINEFUNC\npointwise max"
+  leader: "leader: Finalize Aggregate" {
+    style.fill: "#1b4a2a"
+  }
+
+  w1 -> ser
+  w2 -> ser
+  ser -> q -> des -> comb -> leader
+  why: "a pointer means nothing\nin another process --\nthis is why Lesson 03\ncould not parallelize" {
+    shape: text
+    style.font-color: "#d97757"
+  }
+  q -> why: {style.stroke-dash: 3}
+}

@@ -1,0 +1,32 @@
+title: PostgreSQL extensions, in six steps {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+docs: "Read first" {
+  style.fill: "#1b2a4a"
+  a: "docs/01-architecture.md\nprocesses, memory, pipeline, WAL"
+  b: "docs/02-extension-points.md\nthe complete map"
+  a -> b
+}
+
+l0: "00 anatomy\nPGXS, .control, versioned SQL\nCREATE EXTENSION"
+l1: "01 scalar functions\nde_normkey(text)\nV1 convention, varlena, contexts"
+l2: "02 set-returning\nde_split_line(text,text)\nvalue-per-call vs materialize"
+l3: "03 aggregates\nde_profile(anyelement)\nSFUNC/FINALFUNC/COMBINEFUNC"
+l4: "04 approx distinct\nde_approx_distinct(anyelement)\nbounded state + SERIALFUNC" {
+  style.fill: "#1b4a2a"
+}
+l5: "05 custom type\nsemver + btree opclass\nindexable user-defined type"
+
+env: "make up\nPostgres 17 + gcc in one container" {shape: hexagon}
+test: "make test\npg_regress, every lesson" {shape: hexagon}
+
+docs.b -> l0
+l0 -> l1 -> l2 -> l3 -> l4
+l2 -> l5: "types are independent\nof the aggregate track" {style.stroke-dash: 3}
+l3 -> l4: "cliffhanger:\ninternal state cannot\ncross a process boundary"
+env -> l0
+l5 -> test
+l4 -> test

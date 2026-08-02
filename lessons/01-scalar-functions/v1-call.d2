@@ -1,0 +1,37 @@
+title: The version-1 calling convention {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+sql: "SELECT de_normkey(c) FROM t" {
+  shape: oval
+}
+
+exec: "Executor" {
+  strict: "STRICT: argument NULL?\nreturn NULL, skip the call"
+  fcinfo: "builds FunctionCallInfo\n- flinfo (function metadata)\n- args[0].value : Datum\n- args[0].isnull"
+}
+
+fn: "de_normkey(PG_FUNCTION_ARGS)" {
+  getarg: "PG_GETARG_TEXT_PP(0)\ndetoast + unpack"
+  varlena: "text*\n[len header][bytes]\nNOT NUL-terminated"
+  loop: "one pass:\nfold, lower, drop, collapse"
+  build: "cstring_to_text_with_len\npalloc in current context"
+  ret: "PG_RETURN_TEXT_P\n(Datum = pointer)"
+}
+
+ctx: "per-tuple MemoryContext" {
+  style.stroke-dash: 3
+  note: "reset after each row\nnothing is pfree'd by hand"
+}
+
+sql -> exec.strict
+exec.strict -> exec.fcinfo: not null
+exec.fcinfo -> fn.getarg
+fn.getarg -> fn.varlena
+fn.varlena -> fn.loop
+fn.loop -> fn.build
+fn.build -> fn.ret
+fn.ret -> exec.fcinfo: Datum
+fn.build -> ctx.note: allocates from {style.stroke-dash: 3}

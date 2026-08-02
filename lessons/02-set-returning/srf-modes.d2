@@ -1,0 +1,32 @@
+title: Two protocols for returning a set {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+vpc: "value-per-call" {
+  style.fill: "#1b2a4a"
+  e1: "executor: call #1" {shape: oval}
+  init: "SRF_IS_FIRSTCALL\nsplit input\nstate -> multi_call_memory_ctx\ntuple_desc = BlessTupleDesc"
+  r1: "SRF_RETURN_NEXT (row 1)"
+  e2: "executor: call #2" {shape: oval}
+  r2: "SRF_RETURN_NEXT (row 2)"
+  e3: "executor: call #N+1" {shape: oval}
+  done: "SRF_RETURN_DONE\nfrees multi_call_memory_ctx"
+
+  e1 -> init -> r1 -> e2 -> r2 -> e3 -> done
+  note: "flat memory in the function itself.\nBUT: in a FROM clause, Function Scan\ndrains the whole set into a tuplestore\nfirst -- only ProjectSet (target list)\nactually streams." {shape: text}
+}
+
+mat: "materialize" {
+  style.fill: "#2a1b4a"
+  e: "executor: one call" {shape: oval}
+  init: "InitMaterializedSRF\n(checks allowedModes,\nresolves TupleDesc,\ncreates tuplestore)"
+  loop: "for each field:\ntuplestore_putvalues"
+  store: "Tuplestore\n(per-query context,\nspills to disk past work_mem)" {shape: cylinder}
+  ret: "PG_RETURN_NULL\nrows already in setResult"
+
+  e -> init -> loop -> store
+  loop -> ret
+  note: "whole set built before\nthe first row is read" {shape: text}
+}

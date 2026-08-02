@@ -1,0 +1,53 @@
+title: A type is I/O; an operator class is what makes it useful {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+io: "The type itself" {
+  lit: "'1.10.0'" {shape: oval}
+  in: "semver_in(cstring)\nparse + validate"
+  mem: "struct Semver\n{ int32 major, minor, patch }\n12 bytes, align int4" {shape: package}
+  disk: "heap tuple on disk\n(STORAGE = plain:\nnever compressed or TOASTed)" {shape: cylinder}
+  out: "semver_out(semver)\npsprintf"
+  txt: "'1.10.0'" {shape: oval}
+
+  lit -> in -> mem -> disk
+  disk -> out -> txt
+  inv: "in and out must be exact\ninverses -- pg_dump depends on it" {shape: text}
+}
+
+opc: "Operator class semver_ops" {
+  cmp: "semver_cmp(a,b) -> -1|0|1\nthe single source of truth" {
+    style.fill: "#1b4a2a"
+  }
+  ops: "operators\n< <= = <> >= >\n(thin wrappers over cmp)"
+  strat: "btree strategy numbers\n1:<  2:<=  3:=  4:>=  5:>\nFUNCTION 1: semver_cmp"
+
+  cmp -> ops
+  cmp -> strat: "support function 1"
+  ops -> strat: "registered as"
+}
+
+planner: "What the planner can now do" {
+  sort: "ORDER BY v"
+  grp: "GROUP BY / DISTINCT"
+  idx: "CREATE INDEX ON releases (v)\n-> Index Scan on v > '1.0.0'" {
+    style.fill: "#1b2a4a"
+  }
+  rw: "COMMUTATOR/NEGATOR let it rewrite\n'1.0.0' < v  into  v > '1.0.0'" {shape: text}
+}
+
+notfree: "NOT free -- declared separately" {
+  minmax: "CREATE AGGREGATE max(semver)\nSFUNC = semver_larger, SORTOP = >" {
+    style.fill: "#4a2a1b"
+  }
+  why: "min/max are per-type aggregates.\nSORTOP is what lets an index\nanswer max(v) directly." {shape: text}
+}
+
+io.mem -> opc.cmp: "compared by"
+opc.strat -> planner.idx
+opc.strat -> planner.sort
+opc.strat -> planner.grp
+opc.ops -> notfree.minmax: "SORTOP refers to > and <"
+notfree.minmax -> planner.idx: "index-answerable max()"

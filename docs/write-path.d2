@@ -1,0 +1,45 @@
+title: Durability: WAL first, data later {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+txn: "INSERT / UPDATE / DELETE" {shape: oval}
+
+mvcc: "MVCC, not in-place update" {
+  new: "UPDATE writes a NEW tuple version\nand marks the old one dead (xmax)"
+  vis: "each tuple header carries xmin/xmax;\na snapshot decides what you can see"
+  vac: "VACUUM reclaims dead tuples later;\nthis is why bloat is a thing"
+  new -> vis -> vac
+}
+
+buf: "shared_buffers\npage marked dirty" {shape: cylinder; style.fill: "#1b2a4a"}
+
+wal: "WAL record\nappended to wal_buffers" {style.fill: "#4a3a1b"}
+
+walfile: "pg_wal/ segment on disk\n16 MB per segment" {shape: cylinder}
+
+commit: "COMMIT" {shape: oval}
+
+fsync: "WAL flushed to durable storage\nBEFORE the commit returns" {
+  style.font-color: "#d97757"
+}
+
+ckpt: "checkpointer\nwrites dirty pages to the heap\nand records a redo point"
+
+heap: "base/ heap and index files" {shape: cylinder}
+
+recovery: "crash recovery\nreplay WAL from the last redo point" {style.fill: "#1b4a2a"}
+
+decode: "logical decoding\nreads the same WAL and turns it\ninto row changes (needs wal_level=logical)" {style.fill: "#1b2a4a"}
+
+txn -> mvcc.new
+mvcc.new -> buf
+mvcc.new -> wal
+wal -> walfile
+commit -> fsync
+fsync -> walfile
+buf -> ckpt -> heap
+walfile -> recovery -> heap
+walfile -> decode
+rule: "The rule the whole design rests on:\na change is durable once its WAL record is\non disk, even if the data page never was." {shape: text}

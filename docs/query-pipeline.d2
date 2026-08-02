@@ -1,0 +1,37 @@
+title: From SQL text to rows {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+sql: "SELECT de_normkey(name) FROM customers WHERE id > 10" {shape: oval}
+
+parse: "parse\nraw grammar only\n-> parse tree" {
+  note: "syntax errors surface here;\nno catalog lookups yet" {shape: text}
+}
+
+analyze: "analyze\nresolves names against the catalog\n-> Query tree"
+
+rewrite: "rewrite\napplies rules and expands views\n-> Query tree(s)"
+
+plan: "plan (planner / optimizer)" {
+  paths: "generate candidate paths\nseq scan, index scan, joins"
+  cost: "cost each path\nusing pg_statistic"
+  best: "cheapest path -> PlannedStmt"
+  paths -> cost -> best
+}
+
+exec: "execute (executor)" {
+  tree: "plan node tree\npulled one tuple at a time"
+  nodes: "SeqScan / IndexScan\nHashJoin / Sort\nAgg / ProjectSet\nGather (parallel)"
+  tree -> nodes
+}
+
+rows: "rows to the client" {shape: oval}
+
+sql -> parse -> analyze -> rewrite -> plan -> exec -> rows
+
+cat: "system catalogs\npg_class, pg_proc, pg_type,\npg_operator, pg_amop, pg_statistic" {shape: cylinder}
+cat -> analyze: {style.stroke-dash: 3}
+cat -> plan.cost: {style.stroke-dash: 3}
+cat -> exec.nodes: {style.stroke-dash: 3}

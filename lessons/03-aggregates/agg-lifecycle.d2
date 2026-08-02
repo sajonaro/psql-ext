@@ -1,0 +1,47 @@
+title: An aggregate is three functions and a memory context {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+serial: "Serial plan" {
+  rows: "input rows" {shape: cylinder}
+  s0: "state = NULL\n(no INITCOND)"
+  t1: "SFUNC(state, 'alice')"
+  t2: "SFUNC(state, NULL)\nnulls++"
+  t3: "SFUNC(state, 'bob')"
+  fin: "FINALFUNC(state)\n-> jsonb"
+
+  rows -> s0 -> t1 -> t2 -> t3 -> fin
+}
+
+ctx: "memory contexts" {
+  agg: "aggregate context\nlives for the whole scan\n<- state and samples go HERE" {
+    style.fill: "#1b4a2a"
+  }
+  tup: "per-tuple context\nRESET after every row\n<- output-function strings" {
+    style.fill: "#4a1b1b"
+    style.stroke-dash: 3
+  }
+  note: "AggCheckCallContext(fcinfo, &aggcontext)\nis how you reach the safe one" {shape: text}
+}
+
+partial: "Partial aggregation (what COMBINEFUNC is for)" {
+  w1: "worker 1\nSFUNC over rows 1..N"
+  w2: "worker 2\nSFUNC over rows N+1..M"
+  c: "COMBINEFUNC(s1, s2)\nassociative + commutative"
+  f: "FINALFUNC -> jsonb"
+
+  w1 -> c
+  w2 -> c
+  c -> f
+}
+
+blocked: "BLOCKED for STYPE = internal\nuntil SERIALFUNC/DESERIALFUNC exist\n(Lesson 04)" {
+  shape: text
+  style.font-color: "#d97757"
+}
+
+serial.t1 -> ctx.agg: state allocated in
+serial.t1 -> ctx.tup: output string in {style.stroke-dash: 3}
+partial -> blocked

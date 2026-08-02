@@ -1,0 +1,5 @@
+.git
+**/*.o
+**/*.so
+**/results
+**/tmp_check

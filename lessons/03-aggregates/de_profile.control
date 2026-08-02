@@ -1,0 +1,6 @@
+# Read by CREATE EXTENSION. It tells PostgreSQL which SQL script to run and
+# which shared library the script's C functions live in.
+comment = 'Lesson 03: user-defined aggregates -- one-pass column profiling'
+default_version = '1.0'
+module_pathname = '$libdir/de_profile'
+relocatable = true

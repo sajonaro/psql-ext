@@ -1,0 +1,52 @@
+title: From C source to a callable SQL function {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+src: "src/de_anatomy.c" {
+  shape: page
+}
+
+pgxs: "PGXS\nmake install" {
+  shape: hexagon
+}
+
+so: "de_anatomy.so\n\$libdir" {
+  shape: package
+}
+
+ctl: "de_anatomy.control\ndefault_version = 1.1\nmodule_pathname = \$libdir/de_anatomy" {
+  shape: page
+}
+
+sqlscript: "sql/de_anatomy--1.1.sql\nCREATE FUNCTION ... AS 'MODULE_PATHNAME'" {
+  shape: page
+}
+
+sharedir: "sharedir/extension/" {
+  shape: package
+}
+
+create: "CREATE EXTENSION de_anatomy" {
+  shape: oval
+}
+
+backend: "backend process" {
+  catalog: "pg_proc row\nprobin = \$libdir/de_anatomy\nprosrc = de_anatomy_hello"
+  dlopen: "dlopen() on first call"
+}
+
+call: "SELECT de_anatomy_hello()" {
+  shape: oval
+}
+
+src -> pgxs: compile
+pgxs -> so: install
+ctl -> sharedir: install
+sqlscript -> sharedir: install
+sharedir -> create: read by
+create -> backend.catalog: writes
+call -> backend.catalog: looks up
+backend.catalog -> backend.dlopen
+backend.dlopen -> so: loads

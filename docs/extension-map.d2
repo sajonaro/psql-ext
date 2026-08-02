@@ -1,0 +1,82 @@
+title: Where PostgreSQL lets you in {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+startup: "server startup (postmaster)" {
+  style.fill: "#3a1b2a"
+  preload: "shared_preload_libraries\n_PG_init() runs once per process"
+  shmemreq: "shmem_request_hook\nRequestAddinShmemSpace()"
+  shmem: "shmem_startup_hook\ncarve up the reserved segment"
+  bgw: "RegisterBackgroundWorker\n(static, preload only)"
+  auth: "ClientAuthentication_hook\nper new connection"
+
+  preload -> shmemreq -> shmem
+  preload -> bgw
+  preload -> auth
+}
+
+pipeline: "per-query pipeline (one backend, one query)" {
+  parse: "parse"
+  analyze: "analyze"
+  rewrite: "rewrite"
+  plan: "plan"
+  execute: "execute"
+  parse -> analyze -> rewrite -> plan -> execute
+}
+
+hooks: "hooks -- global function pointers you chain" {
+  style.fill: "#4a3a1b"
+  postanalyze: "post_parse_analyze_hook\nsee every query tree"
+  utility: "ProcessUtility_hook\nintercept DDL and utility statements"
+  planhook: "planner_hook\nwrap, inspect or replace the plan"
+  getrel: "get_relation_info_hook\nchange what the planner believes\nabout indexes and stats"
+  pathlist: "set_rel_pathlist_hook\nset_join_pathlist_hook\nadd your own paths"
+  execstart: "ExecutorStart / Run / Finish / End_hook\ninstrument, meter or gate execution"
+  log: "emit_log_hook\nobject_access_hook"
+}
+
+objects: "catalog-registered objects -- no hook, no preload" {
+  style.fill: "#1b4a2a"
+  fn: "functions and procedures\n-> Lesson 00, 01"
+  srf: "set-returning functions\n-> Lesson 02"
+  agg: "aggregates and window functions\n-> Lesson 03, 04"
+  typ: "types, operators, operator classes\n-> Lesson 05"
+  cast: "casts, event triggers,\ncustom GUC variables"
+}
+
+am: "pluggable engines -- implement a defined API" {
+  style.fill: "#1b2a4a"
+  index: "index access method\nbloom (shipped here); or just add an\nopclass to btree / GIN / GiST"
+  table: "table access method\n45 callbacks; only heap in this build"
+  fdw: "foreign data wrapper\npostgres_fdw, file_fdw"
+  custom: "custom scan provider\na plan node the executor lacks"
+  lang: "procedural language handler\nplpgsql, plpython3u, plv8"
+  logical: "logical decoding output plugin\npgoutput, test_decoding, wal2json"
+}
+
+wal: "WAL" {
+  shape: cylinder
+  style.fill: "#4a1b1b"
+}
+
+startup -> pipeline: "all of this is in place\nbefore the first query" {style.stroke-dash: 3}
+
+pipeline.analyze -> hooks.utility: "DDL / COPY / VACUUM\ndivert here" {style.stroke-dash: 3}
+hooks.postanalyze -> pipeline.analyze
+hooks.planhook -> pipeline.plan
+hooks.getrel -> pipeline.plan
+hooks.pathlist -> pipeline.plan
+hooks.execstart -> pipeline.execute
+
+objects -> pipeline.execute: "called by plan nodes"
+
+am.index -> pipeline.plan: "offers index paths"
+am.fdw -> pipeline.plan: "offers foreign paths"
+am.custom -> pipeline.plan: "offers custom paths"
+am.table -> pipeline.execute: "supplies tuples"
+am.lang -> pipeline.execute: "runs function bodies"
+
+pipeline.execute -> wal: "row changes"
+wal -> am.logical: "decoded, not replanned" {style.stroke-dash: 3}

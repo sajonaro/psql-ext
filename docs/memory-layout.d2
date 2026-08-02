@@ -1,0 +1,39 @@
+title: Two kinds of memory, and why extensions care {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+shared: "Shared memory (one per cluster)" {
+  style.fill: "#1b2a4a"
+  sb: "shared_buffers\ncached 8 KB pages\nthe cache every backend reads\n(128 MB by default)"
+  walb: "wal_buffers\n4 MB here, derived from shared_buffers"
+  locks: "lock table\npredicate locks"
+  procs: "process array\nsnapshots, transaction state"
+  stats: "cumulative statistics\n(in shared memory since PG 15)"
+  note: "main segment sized at startup;\ncannot grow at runtime\n(PG 17 adds GetNamedDSMSegment\nfor shared state after startup)" {shape: text}
+}
+
+local: "Backend-local memory (one per process)" {
+  style.fill: "#1b4a2a"
+  wm: "work_mem\nper sort / hash node\n(4 MB by default)"
+  mm: "maintenance_work_mem\nVACUUM, CREATE INDEX\n(64 MB by default)"
+  ctx: "MemoryContext tree" {
+    session: "TopMemoryContext\nlives for the session"
+    portal: "PortalContext\none query"
+    exec: "ExecutorState\none execution"
+    agg: "aggregate context\nwhole scan\n<- Lesson 03 state" {style.fill: "#1b4a2a"}
+    tup: "per-tuple context\nRESET every row" {style.fill: "#4a1b1b"}
+  }
+}
+
+rule: "palloc allocates from CurrentMemoryContext.\nThe context is freed as a unit, so extension code\nalmost never calls pfree -- and putting long-lived\nstate in a short-lived context is the classic bug." {
+  shape: text
+  style.font-color: "#d97757"
+}
+
+local.ctx.session -> local.ctx.portal -> local.ctx.exec
+local.ctx.exec -> local.ctx.agg: "child"
+local.ctx.exec -> local.ctx.tup: "sibling of the aggregate context,\nnot a child of it: the per-row reset\ncannot destroy aggregate state"
+local.ctx -> rule
+shared.sb -> local.ctx.exec: "pages read into\nlocal tuples"

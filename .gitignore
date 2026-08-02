@@ -1,0 +1,9 @@
+# build artifacts produced inside the container
+*.o
+*.so
+*.bc
+lessons/*/results/
+lessons/*/regression.diffs
+lessons/*/regression.out
+lessons/*/tmp_check/
+.omc/

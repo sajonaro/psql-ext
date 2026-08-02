@@ -1,0 +1,9 @@
+# Read by CREATE EXTENSION. It tells PostgreSQL which SQL script to run and
+# which shared library the script's C functions live in.
+comment = 'Lesson 05: a custom type with a btree operator class'
+default_version = '1.0'
+module_pathname = '$libdir/de_semver'
+
+# A type-defining extension cannot be relocatable: the operator class and the
+# type's I/O functions are wired together by name at creation time.
+relocatable = false

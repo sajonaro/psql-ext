@@ -1,0 +1,54 @@
+title: One process per connection, plus a supporting cast {
+  near: top-center
+  shape: text
+  style.font-size: 24
+}
+
+clients: "clients" {
+  c1: "psql"
+  c2: "app pool"
+}
+
+pm: "postmaster\n(supervisor)" {
+  style.fill: "#1b2a4a"
+  role: "listens on 5432\nforks a backend per connection\nrestarts the cluster if a child crashes"
+}
+
+backends: "backend processes" {
+  style.fill: "#1b4a2a"
+  b1: "backend 1\nparse/analyze/rewrite/plan/execute\nprivate memory contexts"
+  b2: "backend 2"
+  note: "a crash in one backend forces a\ncluster-wide restart: shared memory\nmay be inconsistent" {shape: text}
+}
+
+aux: "auxiliary processes\n(what this PG 17 server actually runs)" {
+  bg: "background writer\nflushes dirty buffers"
+  ckpt: "checkpointer\nwrites a consistent point to disk"
+  wal: "walwriter\nflushes the WAL buffer"
+  av: "autovacuum launcher\n+ workers"
+  logical: "logical replication launcher"
+  ondemand: "walsender / walreceiver / archiver\nstarted only when replication\nor archiving is configured"
+  note: "no stats collector process:\nsince PG 15 cumulative statistics\nlive in shared memory" {shape: text}
+}
+
+workers: "parallel workers" {
+  style.fill: "#4a3a1b"
+  w: "forked on demand for one query\nresults return via shared memory queues"
+  note: "this is why an `internal`\naggregate state needs\nSERIALFUNC (Lesson 04)" {shape: text}
+}
+
+shm: "shared memory" {shape: cylinder}
+disk: "data directory" {shape: cylinder}
+
+clients.c1 -> pm.role: connect
+clients.c2 -> pm.role: connect
+pm.role -> backends.b1: fork
+pm.role -> backends.b2: fork
+pm.role -> aux: starts
+backends.b1 -> workers.w: fork for parallel plan
+backends.b1 -> shm
+backends.b2 -> shm
+workers.w -> shm
+aux.bg -> disk
+aux.ckpt -> disk
+aux.wal -> disk

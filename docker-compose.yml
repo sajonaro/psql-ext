@@ -1,0 +1,26 @@
+services:
+  pg:
+    build: .
+    container_name: psql-ext-pg
+    environment:
+      # Local socket connections use trust auth (initdb default), which is what
+      # our Makefile targets and pg_regress rely on. The password only matters
+      # for TCP connections from the host.
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: lessons
+    ports:
+      - "5432:5432"
+    volumes:
+      # The repository is the container's working directory. Editing a .c file
+      # on the host and running `make lesson N=..` recompiles it in place.
+      - .:/work
+      - pgdata:/var/lib/postgresql/data
+    working_dir: /work
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lessons"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  pgdata:
