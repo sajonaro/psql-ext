@@ -6,6 +6,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  # PINNED, not :latest. This job byte-compares rendered SVGs against the
+  # committed ones, and different d2 releases lay out the same graph
+  # differently -- an unpinned tag made all twelve diagrams report "stale" the
+  # moment upstream shipped a new version. Output is deterministic for a given
+  # image, so pinning is what makes the comparison meaningful.
+  # Bump this and re-render every .d2 in the same commit.
+  D2_IMAGE: terrastruct/d2:v0.7.1
+  D2_FLAGS: --layout=elk --theme=200 --pad=20
+
 jobs:
   lessons:
     name: build and test all lessons
@@ -13,8 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Exactly what a reader runs locally. No special-casing for CI: if this
-      # passes here it passes on their machine, because it is the same image.
+      # Exactly what a reader runs locally. No CI special-casing: if it passes
+      # here it passes on their machine, because it is the same image.
       - name: make test
         run: make test
 
@@ -33,7 +43,8 @@ jobs:
       - name: re-render every .d2 and diff against what is committed
         run: |
           set -euo pipefail
-          stale=""
+          docker pull -q "$D2_IMAGE"
+          stale=0
           for f in $(find . -name '*.d2' -not -path './.git/*' | sort); do
             svg="${f%.d2}.svg"
             if [ ! -f "$svg" ]; then
@@ -42,20 +53,19 @@ jobs:
               continue
             fi
             docker run --rm -u root -v "$PWD":/work -w /work \
-              --entrypoint sh terrastruct/d2:latest \
-              -c "d2 --layout=elk --theme=200 --pad=20 '/work/$f' '/work/$svg.ci'" \
-              >/dev/null 2>&1
+              --entrypoint sh "$D2_IMAGE" \
+              -c "d2 $D2_FLAGS '/work/$f' '/work/$svg.ci'" >/dev/null 2>&1
             if ! cmp -s "$svg" "$svg.ci"; then
               echo "STALE: $f was edited without re-rendering $svg"
               stale=1
             fi
             rm -f "$svg.ci"
           done
-          if [ -n "$stale" ]; then
+          if [ "$stale" -ne 0 ]; then
             echo
-            echo "Re-render with:"
-            echo "  docker run --rm -u root -v \"\$PWD\":/work -w /work --entrypoint sh terrastruct/d2:latest \\"
-            echo "    -c 'for f in \$(find /work -name \"*.d2\"); do d2 --layout=elk --theme=200 --pad=20 \"\$f\" \"\${f%.d2}.svg\"; done'"
+            echo "Re-render everything with:"
+            echo "  docker run --rm -u root -v \"\$PWD\":/work -w /work --entrypoint sh $D2_IMAGE \\"
+            echo "    -c 'for f in \$(find /work -name \"*.d2\"); do d2 $D2_FLAGS \"\$f\" \"\${f%.d2}.svg\"; done'"
             exit 1
           fi
           echo "all diagrams match their sources"
@@ -67,19 +77,26 @@ jobs:
       - uses: actions/checkout@v4
 
       # A course whose README points at a file that does not exist is worse
-      # than one with no README. Cheap to check, embarrassing to miss.
+      # than one with no README.
       - name: check every relative markdown link and image
         run: |
           set -euo pipefail
           broken=0
-          while IFS= read -r md; do
-            grep -oE '\]\(([^)#][^)]*)\)' "$md" 2>/dev/null \
-              | sed 's/](//; s/)$//' \
-              | while IFS= read -r link; do
-                  case "$link" in http*|mailto:*) continue ;; esac
-                  target="$(dirname "$md")/$link"
-                  [ -e "$target" ] || echo "BROKEN: $md -> $link"
-                done
-          done < <(find . -name '*.md' -not -path './.git/*') | tee /tmp/broken.txt
-          if [ -s /tmp/broken.txt ]; then exit 1; fi
+          for md in $(find . -name '*.md' -not -path './.git/*' | sort); do
+            # `|| true` is load-bearing: grep exits 1 when a file contains no
+            # links at all, and under `set -o pipefail` that aborts the whole
+            # run with no output. docs/00-psql-and-shell-tldr.md is exactly
+            # such a file, and it is what made the first version of this job
+            # fail silently.
+            links=$(grep -oE '\]\(([^)#][^)]*)\)' "$md" 2>/dev/null | sed 's/](//; s/)$//' || true)
+            [ -n "$links" ] || continue
+            while IFS= read -r link; do
+              case "$link" in http*|mailto:*|'') continue ;; esac
+              if [ ! -e "$(dirname "$md")/$link" ]; then
+                echo "BROKEN: $md -> $link"
+                broken=1
+              fi
+            done <<< "$links"
+          done
+          if [ "$broken" -ne 0 ]; then exit 1; fi
           echo "all relative links resolve"
