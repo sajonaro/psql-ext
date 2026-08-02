@@ -18,7 +18,11 @@ renaming a node and forgetting to re-render. What it deliberately does NOT
 catch is a pure layout or styling change, which is a fair trade for a check
 that never false-alarms.
 """
-import re, sys, html, pathlib
+import html
+import pathlib
+import re
+import sys
+
 
 def labels_of(src):
     out = set()

@@ -6,4 +6,14 @@ lessons/*/results/
 lessons/*/regression.diffs
 lessons/*/regression.out
 lessons/*/tmp_check/
-.omc/
+
+# python bytecode, from running the CI script locally
+__pycache__/
+*.py[cod]
+
+# editor and OS noise
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
