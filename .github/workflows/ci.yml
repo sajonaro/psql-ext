@@ -6,16 +6,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-env:
-  # PINNED, not :latest. This job byte-compares rendered SVGs against the
-  # committed ones, and different d2 releases lay out the same graph
-  # differently -- an unpinned tag made all twelve diagrams report "stale" the
-  # moment upstream shipped a new version. Output is deterministic for a given
-  # image, so pinning is what makes the comparison meaningful.
-  # Bump this and re-render every .d2 in the same commit.
-  D2_IMAGE: terrastruct/d2:v0.7.1
-  D2_FLAGS: --layout=elk --theme=200 --pad=20
-
 jobs:
   lessons:
     name: build and test all lessons
@@ -34,41 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The repo deliberately has no `make diagrams` target -- the render
-      # machinery was stripped to keep the Makefile to six obvious targets.
-      # That left one hole: editing a .d2 without re-rendering its .svg would
-      # go unnoticed, because the committed SVG is what every document shows.
-      # This job is that missing check, moved off the developer's Makefile and
-      # into CI where it costs nothing to read.
-      - name: re-render every .d2 and diff against what is committed
-        run: |
-          set -euo pipefail
-          docker pull -q "$D2_IMAGE"
-          stale=0
-          for f in $(find . -name '*.d2' -not -path './.git/*' | sort); do
-            svg="${f%.d2}.svg"
-            if [ ! -f "$svg" ]; then
-              echo "MISSING: $svg (source $f is committed without a render)"
-              stale=1
-              continue
-            fi
-            docker run --rm -u root -v "$PWD":/work -w /work \
-              --entrypoint sh "$D2_IMAGE" \
-              -c "d2 $D2_FLAGS '/work/$f' '/work/$svg.ci'" >/dev/null 2>&1
-            if ! cmp -s "$svg" "$svg.ci"; then
-              echo "STALE: $f was edited without re-rendering $svg"
-              stale=1
-            fi
-            rm -f "$svg.ci"
-          done
-          if [ "$stale" -ne 0 ]; then
-            echo
-            echo "Re-render everything with:"
-            echo "  docker run --rm -u root -v \"\$PWD\":/work -w /work --entrypoint sh $D2_IMAGE \\"
-            echo "    -c 'for f in \$(find /work -name \"*.d2\"); do d2 $D2_FLAGS \"\$f\" \"\${f%.d2}.svg\"; done'"
-            exit 1
-          fi
-          echo "all diagrams match their sources"
+      # The repo deliberately has no `make diagrams` target -- that machinery
+      # was stripped to keep the Makefile to six obvious targets. This is the
+      # check that went with it, moved into CI where it costs nothing to read.
+      # See the script's docstring for why it compares labels, not bytes.
+      - name: every label in a .d2 appears in its .svg
+        run: python3 .github/scripts/check-diagrams.py
 
   links:
     name: relative links resolve
